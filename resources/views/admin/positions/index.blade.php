@@ -4,15 +4,12 @@
 
 @section('title-flex')
     <div class="d-flex align-items-center">
-        <div class="me-3">
-            <i class="fas fa-filter"></i>&nbsp;Filter:&nbsp;
-            <a class="btn btn-sm {{ !isset($currentArea) ? 'btn-primary' : 'btn-outline-primary' }}"
-                href="{{ route('positions.index') }}">All</a>
+        <x-filter.group class="me-3">
+            <x-filter.item :href="route('positions.index')" :active="! $currentArea">All</x-filter.item>
             @foreach ($areas as $area)
-                <a class="btn btn-sm {{ isset($currentArea) && $currentArea->id == $area->id ? 'btn-primary' : 'btn-outline-primary' }}"
-                    href="{{ route('positions.index.area', $area->id) }}">{{ $area->name }}</a>
+                <x-filter.item :href="route('positions.index.area', $area->id)" :active="$currentArea?->is($area)">{{ $area->name }}</x-filter.item>
             @endforeach
-        </div>
+        </x-filter.group>
         @can('createAny', App\Models\Position::class)
             <div>
                 <a href="#" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#create-position-modal">
@@ -59,13 +56,13 @@
                                 @foreach ($positions as $position)
                                     <tr data-callsign="{{ $position->callsign }}" data-name="{{ $position->name }}"
                                         data-frequency="{{ $position->frequency }}" data-fir="{{ $position->fir }}"
-                                        data-rating_name="{{ $position->rating_name }}"
+                                        data-rating_name="{{ $position->rating->name }}"
                                         data-area_name="{{ $position->area->name }}">
                                         <td><span class="badge bg-primary">{{ $position->callsign }}</span></td>
                                         <td>{{ $position->name }}</td>
                                         <td><code>{{ $position->frequency }}</code></td>
                                         <td>{{ $position->fir }}</td>
-                                        <td>{{ $position->rating_name }}</td>
+                                        <td>{{ $position->rating->name }}</td>
                                         <td>{{ $position->requiredRating ? $position->requiredRating->name : 'N/A' }}</td>
                                         <td>{{ $position->area->name }}</td>
                                         <td class="text-nowrap">
@@ -186,7 +183,7 @@
                                             <input type="radio" class="btn-check"
                                                 id="edit_rating_{{ $position->id }}_{{ $rating->name }}" name="rating"
                                                 value="{{ $rating->value }}"
-                                                {{ $position->hasBaseRating($rating) ? 'checked' : '' }}>
+                                                {{ $position->rating == $rating ? 'checked' : '' }}>
                                             <label class="btn btn-outline-primary"
                                                 for="edit_rating_{{ $position->id }}_{{ $rating->name }}">{{ $rating->name }}</label>
                                         @endforeach

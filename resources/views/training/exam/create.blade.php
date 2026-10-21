@@ -223,7 +223,7 @@
                     </tr>
                     </thead>
                     <tbody>
-                    @foreach($examFields['GENERAL'] as $fieldName => $label)
+                    @foreach(($examFields['GENERAL'] ?? []) as $fieldName => $label)
                         @if($fieldName !== 'generalComments')
                             <tr>
                                 <td>{{ $label }}</td>

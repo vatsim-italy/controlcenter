@@ -9,6 +9,10 @@ return [
     | Define all available roles here instead of in the database.
     | The string key is the identifier used in the system.
     |
+    | Each role has a `scope` (where it may be HELD: global|area|both) and an
+    | optional `grant_scope` (where grant-authority must be HELD to grant/revoke
+    | it: 'area' [default] accepts area-or-global authority, 'global' requires an
+    | area-less assignment even for an area-scoped grant).
     */
     'roles' => [
         'admin' => [
@@ -20,10 +24,21 @@ return [
             'name' => 'Director',
             'description' => 'Director of an area or the whole organisation',
             'scope' => 'both',
+            'grant_scope' => 'global', // only global directors may grant the director role
         ],
         'moderator' => [
             'name' => 'Moderator',
             'description' => 'Area moderator',
+            'scope' => 'both',
+        ],
+        'training-staff' => [
+            'name' => 'Training Staff',
+            'description' => 'Training staff, e.g. leads, coordinators, with access to all training-related data',
+            'scope' => 'area',
+        ],
+        'staff' => [
+            'name' => 'Staff',
+            'description' => 'Generic staff member with view-only access to positions',
             'scope' => 'both',
         ],
         'nav-editor' => [
@@ -85,6 +100,7 @@ return [
         'endorsements.examiner.delete',
 
         // FIR operations
+        'fir.positions.view',
         'fir.positions.manage',
         'fir.management.reports.view',
 
@@ -104,6 +120,7 @@ return [
         // Feedback
         'feedback.correlated.view',
         'feedback.uncorrelated.view',
+        'feedback.update',
 
         // Bookings
         'bookings.bypass-restrictions',
@@ -120,6 +137,16 @@ return [
         'system.settings.manage',
         'system.votes.manage',
         'system.activity-log.view',
+
+        // Role management — one grant-authority permission per grantable role.
+        // Governs both granting and revoking that role (both go through UserPolicy::updateRole).
+        'roles.director.manage',
+        'roles.moderator.manage',
+        'roles.training-staff.manage',
+        'roles.staff.manage',
+        'roles.nav-editor.manage',
+        'roles.mentor.manage',
+        'roles.buddy.manage',
     ],
 
     /*
@@ -144,6 +171,7 @@ return [
             '!examinations.create',
             '!training.reports.one-time-link',
             '!training.attachments.view-hidden',
+            'roles.*.manage',
         ],
         'moderator' => [
             'training.**',
@@ -155,12 +183,35 @@ return [
             'endorsements.solo.*',
             'fir.positions.manage',
             'fir.management.reports.view',
-            'users.**',
-            'tasks.**',
-            'files.**',
-            'feedback.**',
             'bookings.**',
+            'feedback.**',
+            'files.**',
             'notifications.**',
+            'tasks.**',
+            'users.**',
+            'roles.mentor.manage',
+            'roles.buddy.manage',
+        ],
+        'training-staff' => [
+            'training.**',
+            '!training.delete',
+            '!training.ratings.manage',
+            '!training.reports.one-time-link',
+            '!training.attachments.view-hidden',
+            'endorsements.solo.*',
+            'examinations.manage',
+            'fir.management.reports.view',
+            'bookings.**',
+            'feedback.**',
+            'files.**',
+            'notifications.**',
+            'tasks.**',
+            'users.**',
+            'roles.mentor.manage',
+            'roles.buddy.manage',
+        ],
+        'staff' => [
+            'fir.positions.view',
         ],
         'nav-editor' => [
             'fir.positions.*',

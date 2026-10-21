@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Helpers\TrainingStatus;
+use App\Helpers\VatsimRating;
 use App\Models\Area;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -55,8 +56,8 @@ class UpdateQueueCalculation extends Command
                     // Include training with GRP ratings inside
                     if ($training->ratings->count() >= 1 && $training->ratings->first()->vatsim_rating) {
 
-                        if($training->ratings->first()->vatsim_rating == 2 || $training->ratings->first()->vatsim_rating == 3) {
-                            if ($training->status == TrainingStatus::PRE_TRAINING->value && $training->pre_training_completed) {
+                        if ($training->ratings->first()->vatsim_rating === VatsimRating::S1 || $training->ratings->first()->vatsim_rating === VatsimRating::S2) {
+                            if ($training->status == TrainingStatus::PRE_TRAINING && $training->pre_training_completed) {
                                 $trainingCreated = $training->created_at;
 
                                 // Calculate the difference in seconds with Carbon, then subtract the paused time if any.
@@ -65,8 +66,8 @@ class UpdateQueueCalculation extends Command
 
                                 // Inject this specific training's record into the average calculation
                                 array_push($averageData, $waitingTime);
-                            }    
-                        } else if ($training->status == TrainingStatus::IN_QUEUE->value ) {
+                            }
+                        } elseif ($training->status == TrainingStatus::IN_QUEUE) {
                             $trainingCreated = $training->created_at;
 
                             // Calculate the difference in seconds with Carbon, then subtract the paused time if any.

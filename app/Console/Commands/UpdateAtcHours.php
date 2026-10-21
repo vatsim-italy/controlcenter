@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use anlutro\LaravelSettings\Facade as Setting;
 use App;
+use App\Helpers\TrainingStatus;
 use App\Helpers\Vatsim;
 use App\Models\Area;
 use App\Models\AtcActivity;
@@ -138,7 +139,7 @@ class UpdateAtcHours extends Command
         $this->info("Updating ATC hours for member: {$member->id}");
 
         foreach ($member->trainings as $training) {
-            if ($training->status != 2) {
+            if ($training->status !== TrainingStatus::ACTIVE_TRAINING) {
                 continue;
             }
 
@@ -220,6 +221,7 @@ class UpdateAtcHours extends Command
                         'user_id' => $member->id,
                         'area_id' => $area->id,
                         'hours' => $hoursActiveInArea,
+                        'last_online' => $lastConnection,
                     ]);
                 }
             }

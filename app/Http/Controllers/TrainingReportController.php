@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Helpers\TrainingStatus;
 use App\Models\Evaluation;
 use App\Models\EvaluationItem;
 use App\Models\EvaluationResult;
@@ -94,7 +93,7 @@ class TrainingReportController extends Controller
     public function create(Request $request, Training $training)
     {
         $this->authorize('create', [TrainingReport::class, $training]);
-        if ($training->status < TrainingStatus::PRE_TRAINING->value) {
+        if (! $training->status->isInProgress()) {
             return back()
                 ->withErrors('Training report cannot be created for a training not in progress.')
                 ->setStatusCode(400);

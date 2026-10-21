@@ -80,10 +80,10 @@ Route::middleware(['auth', 'activity', 'suspended'])->group(function () {
     // Users
     Route::controller(UserController::class)->group(function () {
         Route::get('/user/{user}', 'show')->name('user.show');
-        Route::patch('/user/{user}', 'update')->name('user.update');
         Route::get('/user/{user}/reports', 'reports')->name('user.reports');
         Route::get('/settings', 'settings')->name('user.settings');
         Route::post('/settings', 'settings_update')->name('user.settings.store');
+        Route::post('/settings/theme', 'settings_update_theme')->name('user.settings.theme');
         Route::get('/settings/extendworkmail', 'extendWorkmail')->name('user.settings.extendworkmail');
 
         // Internal user search
@@ -124,6 +124,8 @@ Route::middleware(['auth', 'activity', 'suspended'])->group(function () {
         Route::get('/training/{training}/action/close', 'close')->name('training.action.close');
         Route::get('/training/{training}/action/selfassign', 'close')->name('training.action.selfassign');
         Route::get('/training/{training}/action/pretraining', 'togglePreTrainingCompleted')->name('training.action.pretraining');
+        Route::post('/training/{training}/rating/{rating}/complete', 'completePart')->name('training.action.completepart');
+        Route::post('/training/{training}/complete', 'complete')->name('training.action.complete');
         Route::patch('/training/{training}', 'updateDetails')->name('training.update.details');
         Route::get('/training/{training}', 'show')->name('training.show');
 
@@ -207,6 +209,7 @@ Route::middleware(['auth', 'activity', 'suspended'])->group(function () {
         Route::post('/feedback/store', 'store')->name('feedback.store');
         Route::post('/feedback/reply', 'reply')->name('feedback.reply');
         Route::get('/feedback/{feedback}/preview', 'previewFragment')->name('feedback.preview');
+        Route::patch('/feedback/{feedback}', 'update')->name('feedback.update');
     });
 
     Route::controller(TaskController::class)->group(function () {

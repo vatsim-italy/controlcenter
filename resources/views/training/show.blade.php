@@ -14,7 +14,7 @@
             @endif
 
             {{-- Check if the status is "IN_QUEUE" and the training name is "S1" --}}
-            @if($training->status == \App\Helpers\TrainingStatus::IN_QUEUE->value && $training->name == 'S1')
+            @if($training->status == \App\Helpers\TrainingStatus::IN_QUEUE && $training->name == 'S1')
                 <a href="{{ route('training.action.selfassign', $training->id) }}" onclick="return confirm('Are you sure you want to self-assign to the VATITA S1 Entry Exam?')" class="btn btn-info"><i class="fas fa-user-plus"></i> Self-Assign to S1 Entry Exam</a>
             @endif
         @endcan
@@ -23,7 +23,7 @@
 
 @section('content')
 
-@if($training->status < \App\Helpers\TrainingStatus::COMPLETED->value && $training->status != \App\Helpers\TrainingStatus::CLOSED_BY_STUDENT->value)
+@if($training->status === \App\Helpers\TrainingStatus::CLOSED_BY_SYSTEM || $training->status === \App\Helpers\TrainingStatus::CLOSED_BY_STAFF)
     <div class="alert alert-warning" role="alert">
         <b>Training is closed with reason: </b>
         @if(isset($training->closed_reason))
@@ -34,7 +34,7 @@
     </div>
 @endif
 
-@if($training->status == \App\Helpers\TrainingStatus::CLOSED_BY_STUDENT->value)
+@if($training->status === \App\Helpers\TrainingStatus::CLOSED_BY_STUDENT)
     <div class="alert alert-warning" role="alert">
         <b>Training closed by student</b>
     </div>
@@ -51,14 +51,7 @@
         <div class="card shadow mb-2">
             <div class="card-header bg-primary py-3 d-flex flex-row column-gap-3 pe-0">
                 <h6 class="m-0 fw-bold text-white flex-grow-1">
-                    <i class="fas fa-flag"></i>&nbsp;{{ $training->user->first_name }}'s training for
-                    @foreach($training->ratings as $rating)
-                        @if ($loop->last)
-                            {{ $rating->name }}
-                        @else
-                            {{ $rating->name . " + " }}
-                        @endif
-                    @endforeach
+                    <i class="fas fa-flag"></i>&nbsp;{{ $training->user->first_name }}'s training for {{ $training->getInlineRatings() }}
                 </h6>
 
                 @can('create', [\App\Models\Task::class])
@@ -84,8 +77,8 @@
                 <dl class="copyable">
                     <dt>State</dt>
                     <dd>
-                        <i class="{{ $statuses[$training->status]["icon"] }} text-{{ $statuses[$training->status]["color"] }}"></i>
-                        @if($training->status == \App\Helpers\TrainingStatus::PRE_TRAINING->value && $training->pre_training_completed )
+                        <i class="{{ $training->status->icon() }} text-{{ $training->status->color() }}"></i>
+                        @if($training->status === \App\Helpers\TrainingStatus::PRE_TRAINING && $training->pre_training_completed)
                             <i class="fas fa-check text-success"></i>
                         @endif
                         @php
@@ -95,10 +88,10 @@
                                 in_array($ratings->first()->name, ['S1', 'S2'], true);
                         @endphp
 
-                        @if($training->status === \App\Helpers\TrainingStatus::IN_QUEUE->value && $hasSingleEntryExamRating && $training->type === 1)
+                        @if($training->status === \App\Helpers\TrainingStatus::IN_QUEUE && $hasSingleEntryExamRating && $training->type === 1)
                             Awaiting Entry Exam
                         @else
-                            {{ $statuses[$training->status]['text'] }}
+                            {{ $training->status->label() }}
                         @endif
                         {{ isset($training->paused_at) ? ' (PAUSED)' : '' }}
                     </dd>
@@ -117,17 +110,16 @@
 
                     <dt>Level</dt>
                     <dd class="separator pb-3">
-                        @if ( is_iterable($ratings = $training->ratings->toArray()) )
-                            @for( $i = 0; $i < sizeof($ratings); $i++ )
-                                @if ( $i == (sizeof($ratings) - 1) )
-                                    {{ $ratings[$i]["name"] }}
+                        @foreach($training->ratings as $rating)
+                            <div>
+                                @if($rating->pivot->completed_at)
+                                    <i class="fas fa-check text-success"></i>&nbsp;{{ $rating->name }}
+                                    <span class="text-muted">({{ \Carbon\Carbon::parse($rating->pivot->completed_at)->toEuropeanDate() }})</span>
                                 @else
-                                    {{ $ratings[$i]["name"] . " + " }}
+                                    {{ $rating->name }}
                                 @endif
-                            @endfor
-                        @else
-                            {{ $ratings["name"] }}
-                        @endif
+                            </div>
+                        @endforeach
                     </dd>
 
                     <dt class="pt-2">Vatsim ID</dt>
@@ -177,9 +169,31 @@
                     </dd>
                 </dl>
 
-                @can('edit', [\App\Models\Training::class, $training])
-                    <a href="{{ route('training.edit', $training->id) }}" class="btn btn-outline-primary btn-icon"><i class="fas fa-pencil"></i>&nbsp;Edit training</a>
-                @endcan
+                <div class="btn-group" role="group" aria-label="Training actions">
+                    @can('edit', [\App\Models\Training::class, $training])
+                        <a href="{{ route('training.edit', $training->id) }}" class="btn btn-outline-primary btn-icon"><i class="fas fa-pencil"></i>&nbsp;Edit training</a>
+                    @endcan
+
+                    @if($showCompletionControl)
+                        @can('update', $training)
+                            <div class="btn-group" role="group">
+                                <button class="btn btn-outline-success btn-icon dropdown-toggle" type="button" id="completionMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                    <i class="fas fa-check me-1"></i>Complete training
+                                </button>
+                                <div class="dropdown-menu" aria-labelledby="completionMenuButton">
+                                    @if($canCompletePartially)
+                                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#completePartialTraining">
+                                            <i class="fas fa-list-check me-1"></i>Complete partial training
+                                        </button>
+                                    @endif
+                                    <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#completeWholeTraining">
+                                        <i class="fas fa-check me-1"></i>Mark training as completed
+                                    </button>
+                                </div>
+                            </div>
+                        @endcan
+                    @endif
+                </div>
             </div>
         </div>
 
@@ -201,13 +215,9 @@
 
                             <label class="form-label" for="trainingStateSelect">Select training state</label>
                             <select class="form-select" name="status" id="trainingStateSelect" @if(Auth::user()->cannot('update', $training)) disabled @endif>
-                                @foreach($statuses as $id => $data)
-                                    @if($data["assignableByStaff"])
-                                        @if($id == $training->status)
-                                            <option value="{{ $id }}" selected>{{ $data["text"] }}</option>
-                                        @else
-                                            <option value="{{ $id }}">{{ $data["text"] }}</option>
-                                        @endif
+                                @foreach(\App\Helpers\TrainingStatus::cases() as $status)
+                                    @if($status->isAssignableByStaff())
+                                        <option value="{{ $status->value }}" @selected($training->status === $status)>{{ $status->label() }}</option>
                                     @endif
                                 @endforeach
                             </select>
@@ -289,6 +299,8 @@
                                         <i class="fas fa-circle-pause"></i>
                                     @elseif($activity->type == "ENDORSEMENT")
                                         <i class="fas fa-check-square"></i>
+                                    @elseif($activity->type == "RATING")
+                                        <i class="fas fa-list-check"></i>
                                     @elseif($activity->type == "COMMENT")
                                         <i class="fas fa-comment"></i>
                                     @elseif($activity->type == 'PRETRAINING')
@@ -310,12 +322,12 @@
 
                                     @if($activity->type == "STATUS")
                                         @if(($activity->new_data == -2 || $activity->new_data == -4) && isset($activity->comment))
-                                            Status changed from <span class="badge text-bg-light">{{ \App\Http\Controllers\TrainingController::$statuses[$activity->old_data]["text"] }}</span>
-                                        to <span class="badge text-bg-light">{{ \App\Http\Controllers\TrainingController::$statuses[$activity->new_data]["text"] }}</span>
+                                            Status changed from <span class="badge text-bg-light">{{ \App\Helpers\TrainingStatus::from((int) $activity->old_data)->label() }}</span>
+                                        to <span class="badge text-bg-light">{{ \App\Helpers\TrainingStatus::from((int) $activity->new_data)->label() }}</span>
                                         with reason <span class="badge text-bg-light">{{ $activity->comment }}</span>
                                         @else
-                                            Status changed from <span class="badge text-bg-light">{{ \App\Http\Controllers\TrainingController::$statuses[$activity->old_data]["text"] }}</span>
-                                        to <span class="badge text-bg-light">{{ \App\Http\Controllers\TrainingController::$statuses[$activity->new_data]["text"] }}</span>
+                                            Status changed from <span class="badge text-bg-light">{{ \App\Helpers\TrainingStatus::from((int) $activity->old_data)->label() }}</span>
+                                        to <span class="badge text-bg-light">{{ \App\Helpers\TrainingStatus::from((int) $activity->new_data)->label() }}</span>
                                         @endif
                                     @elseif($activity->type == "TYPE")
                                         Training type changed from <span class="badge text-bg-light">{{ \App\Http\Controllers\TrainingController::$types[$activity->old_data]["text"] }}</span>
@@ -362,8 +374,12 @@
                                                 @endforeach
                                             @endempty
                                         @endif
+                                    @elseif($activity->type == "RATING")
+                                        @isset($activity->rating)
+                                            <span class="badge text-bg-light">{{ $activity->rating->name }}</span> part completed
+                                        @endisset
                                     @elseif($activity->type == "COMMENT")
-                                        {!! nl2br($activity->comment) !!}
+                                        {!! nl2br(e($activity->comment)) !!}
 
                                         @if($activity->created_at != $activity->updated_at)
                                             <span class="text-muted">(edited)</span>
@@ -426,7 +442,7 @@
             </div>
 
             <div class="p-4">
-                <p class="fw-bold text-primary">
+                <p class="fw-bold text-primary-emphasis">
                     <i class="fas fa-envelope-open-text"></i>&nbsp;Letter of motivation
                 </p>
 
@@ -502,8 +518,7 @@
         <div class="card shadow mb-4 ">
             <div class="card-header bg-primary py-3 d-flex flex-row align-items-center justify-content-between">
 
-
-                @if($training->status >= \App\Helpers\TrainingStatus::PRE_TRAINING->value && $training->status <= \App\Helpers\TrainingStatus::AWAITING_EXAM->value)
+                @if($training->status->isInProgress())
                     <h6 class="m-0 fw-bold text-white">
                 @else
                     <h6 class="m-0 mt-1 mb-2 fw-bold text-white">
@@ -514,7 +529,7 @@
                 @if(
                     \Auth::user()->can('create', [\App\Models\OneTimeLink::class, $training, \App\Models\OneTimeLink::TRAINING_REPORT_TYPE]) ||
                     \Auth::user()->can('create', [\App\Models\OneTimeLink::class, $training, \App\Models\OneTimeLink::TRAINING_EXAMINATION_TYPE]) ||
-                    ($training->status >= \App\Helpers\TrainingStatus::PRE_TRAINING->value && $training->status <= \App\Helpers\TrainingStatus::AWAITING_EXAM->value)
+                    $training->status->isInProgress()
                 )
                     <div class="dropdown" style="display: inline;">
                         <button class="btn btn-light btn-icon dropdown-toggle" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -523,7 +538,7 @@
 
                         <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
                             @can('create', [\App\Models\TrainingReport::class, $training])
-                                @if($training->status >= \App\Helpers\TrainingStatus::PRE_TRAINING->value)
+                                @if($training->status->isInProgress())
                                     <a class="dropdown-item" href="{{ route('training.report.create', ['training' => $training->id]) }}"><i class="fas fa-file"></i> Training Report</a>
                                 @endif
                             @else
@@ -531,7 +546,7 @@
                             @endcan
 
                             @can('create', [\App\Models\TrainingExamination::class, $training])
-                                @if($training->status == \App\Helpers\TrainingStatus::AWAITING_EXAM->value)
+                                @if($training->status === \App\Helpers\TrainingStatus::AWAITING_EXAM)
                                     <a class="dropdown-item" href="{{ route('training.examination.create', ['training' => $training->id]) }}"><i class="fas fa-file"></i> Exam Report</a>
                                 @endif
                             @else
@@ -711,62 +726,8 @@
 
 
                                 @else
-
-
-                                    @php
-                                        $uuid = "instance-".Ramsey\Uuid\Uuid::uuid4();
-                                    @endphp
-
-                                    <div class="card">
-                                        <div class="card-header p-0">
-                                            <h5 class="mb-0 bg-lightorange">
-                                                <button class="btn btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#{{ $uuid }}" aria-expanded="true">
-                                                    <i class="fas fa-fw fa-chevron-right me-2"></i>{{ $reportModel->examination_date->toEuropeanDate() }}
-                                                </button>
-                                            </h5>
-                                        </div>
-
-                                        <div id="{{ $uuid }}" class="collapse" data-bs-parent="#reportAccordion">
-                                            <div class="card-body">
-
-                                                <small class="text-muted">
-                                                    @if(isset($reportModel->position))
-                                                        <i class="fas fa-map-marker-alt"></i> {{ \App\Models\Position::find($reportModel->position_id)->callsign }}&emsp;
-                                                    @endif
-                                                    <i class="fas fa-user-edit"></i> {{ isset(\App\Models\User::find($reportModel->examiner_id)->name) ? \App\Models\User::find($reportModel->examiner_id)->name : "Unknown" }}
-                                                    @can('delete', [\App\Models\TrainingExamination::class, $reportModel])
-                                                        <a class="float-end" href="{{ route('training.examination.delete', $reportModel->id) }}" onclick="return confirm('Are you sure you want to delete this examination?')"><i class="fa fa-trash"></i> Delete</a>
-                                                    @endcan
-                                                </small>
-
-                                                <div class="mt-2">
-                                                    @if($reportModel->result == "PASSED")
-                                                        <span class='badge bg-success'>PASSED</span>
-                                                    @elseif($reportModel->result == "FAILED")
-                                                        <span class='badge bg-danger'>FAILED</span>
-                                                    @elseif($reportModel->result == "INCOMPLETE")
-                                                        <span class='badge bg-primary'>INCOMPLETE</span>
-                                                    @elseif($reportModel->result == "POSTPONED")
-                                                        <span class='badge bg-warning'>POSTPONED</span>
-                                                    @endif
-                                                </div>
-
-                                                @if($reportModel->attachments->count() > 0)
-                                                    @foreach($reportModel->attachments as $attachment)
-                                                        <div>
-                                                            <a href="{{ route('training.object.attachment.show', ['attachment' => $attachment]) }}" target="_blank">
-                                                                <i class="fa fa-file"></i>&nbsp;{{ $attachment->file->name }}
-                                                            </a>
-                                                        </div>
-                                                    @endforeach
-                                                @endif
-
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <x-training.exam-report :report="$reportModel" />
                                 @endif
-
-
                             @endforeach
                         @endif
                     </div>
@@ -901,6 +862,14 @@
     @endif
 @endforeach
 
+@if($showCompletionControl)
+    @can('update', $training)
+        @if($canCompletePartially)
+            @include('training.parts.completepartmodal', ['training' => $training, 'completablePart' => $completablePart, 'otherOutstandingRatings' => $otherOutstandingRatings, 'upgradeRequestedForPart' => $upgradeRequestedForPart])
+        @endif
+        @include('training.parts.completetrainingmodal', ['training' => $training, 'outstandingRatings' => $outstandingRatings, 'outstandingEndorsementRatings' => $outstandingEndorsementRatings])
+    @endcan
+@endif
 
 @endsection
 
@@ -977,17 +946,22 @@
         }
 
         function updateComment(id, oldText){
+            const commentInput = document.getElementById('activity_comment')
+
             document.getElementById('activity_update_id').value = id
-            document.getElementById('activity_comment').value = oldText
+            commentInput.value = oldText
             document.getElementById('activity_button').innerHTML = 'Update'
 
-            // flash the activity_comment field yellow for a second
-            document.getElementById('activity_comment').style.backgroundColor = '#fff7bd'
-            document.getElementById('activity_comment').style.transition = 'background-color 100ms linear'
-            setTimeout(function(){
-                document.getElementById('activity_comment').style.backgroundColor = '#ffffff'
-            }, 750)
-
+            // Flash the comment field to show it's now holding the comment
+            // being edited. The colour lives in .flash-highlight so it follows
+            // the active theme; setting it inline here would stick around and
+            // override the themed background.
+            commentInput.classList.remove('flash-highlight')
+            void commentInput.offsetWidth // reflow, so a repeat edit restarts the animation
+            commentInput.classList.add('flash-highlight')
+            commentInput.addEventListener('animationend', function(){
+                commentInput.classList.remove('flash-highlight')
+            }, { once: true })
         }
 
     </script>

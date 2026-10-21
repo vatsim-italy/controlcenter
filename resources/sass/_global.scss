@@ -1,5 +1,11 @@
 // Global component styles
 
+// Keep Alpine x-show/x-transition elements hidden until Alpine boots,
+// preventing a flash of the initial state (e.g. combobox dropdowns) on load.
+[x-cloak] {
+    display: none !important;
+}
+
 html {
     position: relative;
     min-height: 100%;
@@ -81,6 +87,13 @@ dl.copyable{
 
         &:active{
             color: var(--color-success);
+        }
+    }
+
+    @include media-breakpoint-down(lg) {
+        dd button, dd a.link-btn, dt a {
+            visibility: visible;
+            color: var(--color-gray-400);
         }
     }
 }

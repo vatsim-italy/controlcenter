@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\TrainingStatus;
 use App\Models\Area;
-use App\Models\Feedback;
 use App\Models\ManagementReport;
 use App\Models\Rating;
 use App\Models\Training;
@@ -105,13 +105,7 @@ class ReportController extends Controller
             : null;
 
         $areas = Area::all();
-        $filterName = 'All Areas';
-        if ($filterArea) {
-            $area = $areas->find($filterArea);
-            if ($area) {
-                $filterName = $area->name;
-            }
-        }
+        $currentArea = $filterArea ? $areas->find($filterArea) : null;
 
         [$newRequests, $completedRequests, $closedRequests, $passedExamRequests, $failedExamRequests, $labels] = $this->getBiAnnualRequestsStats($filterArea, $startDate, $endDate);
         $cardStats = $this->getCardStats($filterArea, $startDate, $endDate);
@@ -120,7 +114,7 @@ class ReportController extends Controller
         $sessionsPerRating = $this->getSessionsPerRatingStats($filterArea, $startDate, $endDate);
 
         return view('reports.trainings', [
-            'filterName' => $filterName,
+            'currentArea' => $currentArea,
             'areas' => $areas,
             'cardStats' => $cardStats,
             'totalRequests' => $totalRequests,
@@ -163,7 +157,7 @@ class ReportController extends Controller
 
         $this->authorize('accessActivityReports', [ManagementReport::class, $filterArea]);
 
-        $activities = TrainingActivity::with('training', 'training.ratings', 'training.user', 'user', 'endorsement')
+        $activities = TrainingActivity::with('training', 'training.ratings', 'training.user', 'user', 'endorsement', 'rating')
             ->when($filterArea, function (Builder $query, $filterArea) {
                 $query->whereHas('training', fn (Builder $q) => $q->where('area_id', $filterArea));
             })
@@ -177,7 +171,7 @@ class ReportController extends Controller
                 ->when($filterArea, function (Builder $query, $filterArea) {
                     $query->whereHas('training', fn (Builder $q) => $q->where('area_id', $filterArea));
                 })
-                ->where('updated_at', '>=', $activities->last()->created_at)
+                ->whereRaw('COALESCE(published_at, created_at) >= ?', [$activities->last()->created_at])
                 ->get();
 
             $examinationReports = TrainingExamination::where('created_at', '>=', $activities->last()->created_at)
@@ -190,21 +184,13 @@ class ReportController extends Controller
         }
 
         $entries = $entries->concat($activities)->sortByDesc('activity_date');
-        $statuses = TrainingController::$statuses;
 
         $areas = Area::all();
-        $filterName = 'All Areas';
-        if ($filterArea) {
-            $area = $areas->find($filterArea);
-            if ($area) {
-                $filterName = $area->name;
-            }
-        }
+        $currentArea = $filterArea ? $areas->find($filterArea) : null;
 
         return view('reports.activities', [
             'entries' => $entries,
-            'statuses' => $statuses,
-            'filterName' => $filterName,
+            'currentArea' => $currentArea,
             'areas' => $areas,
         ]);
     }
@@ -235,9 +221,8 @@ class ReportController extends Controller
         $mentors = $query->get();
 
         $mentors = $mentors->sortBy('name')->unique();
-        $statuses = TrainingController::$statuses;
 
-        return view('reports.mentors', compact('mentors', 'statuses'));
+        return view('reports.mentors', compact('mentors'));
     }
 
     /**
@@ -254,26 +239,7 @@ class ReportController extends Controller
     {
         $this->authorize('viewFeedback', ManagementReport::class);
 
-        $user = auth()->user();
-        $correlatedScope = $user->accessibleAreasForPermission('feedback.correlated.view');
-        $canViewUncorrelated = $user->accessibleAreasForPermission('feedback.uncorrelated.view')->hasAccess();
-
-        $feedback = Feedback::with(['submitter', 'referenceUser', 'referencePosition.area'])
-            ->latest()
-            ->where(function ($q) use ($correlatedScope, $canViewUncorrelated) {
-                if ($correlatedScope->isGlobal) {
-                    $q->whereNotNull('reference_position_id');
-                } else {
-                    $q->whereHas('referencePosition', fn ($q) => $q->whereIn('area_id', $correlatedScope->areas->pluck('id')));
-                }
-
-                if ($canViewUncorrelated) {
-                    $q->orWhereNull('reference_position_id');
-                }
-            })
-            ->get();
-
-        return view('reports.feedback', compact('feedback'));
+        return view('reports.feedback');
     }
 
     /**
@@ -294,11 +260,11 @@ class ReportController extends Controller
         }
 
         $stats = $query->selectRaw('
-                COUNT(CASE WHEN status = 0 THEN 1 END) as waiting,
-                COUNT(CASE WHEN status IN (1, 2) THEN 1 END) as training,
-                COUNT(CASE WHEN status = 3 THEN 1 END) as exam,
-                COUNT(CASE WHEN status = -1 AND closed_at >= ? AND closed_at <= ? THEN 1 END) as completed,
-                COUNT(CASE WHEN status = -2 AND closed_at >= ? AND closed_at <= ? THEN 1 END) as closed
+                COUNT(CASE WHEN status = ' . TrainingStatus::IN_QUEUE->value . ' THEN 1 END) as waiting,
+                COUNT(CASE WHEN status IN (' . TrainingStatus::PRE_TRAINING->value . ', ' . TrainingStatus::ACTIVE_TRAINING->value . ') THEN 1 END) as training,
+                COUNT(CASE WHEN status = ' . TrainingStatus::AWAITING_EXAM->value . ' THEN 1 END) as exam,
+                COUNT(CASE WHEN status = ' . TrainingStatus::COMPLETED->value . ' AND closed_at >= ? AND closed_at <= ? THEN 1 END) as completed,
+                COUNT(CASE WHEN status = ' . TrainingStatus::CLOSED_BY_STAFF->value . ' AND closed_at >= ? AND closed_at <= ? THEN 1 END) as closed
             ', [$start, $end, $start, $end])
             ->first();
 
@@ -400,7 +366,7 @@ class ReportController extends Controller
             ->where(function ($query) use ($queryStart, $queryEnd) {
                 $query->whereBetween('created_at', [$queryStart, $queryEnd])
                     ->orWhere(function ($subQuery) use ($queryStart, $queryEnd) {
-                        $subQuery->whereIn('status', [-1, -2])
+                        $subQuery->whereIn('status', [TrainingStatus::COMPLETED, TrainingStatus::CLOSED_BY_STAFF])
                             ->whereBetween('closed_at', [$queryStart, $queryEnd]);
                     });
             });
@@ -427,9 +393,9 @@ class ReportController extends Controller
                 if ($training->closed_at && $training->closed_at >= $queryStart && $training->closed_at <= $queryEnd) {
                     $key = $training->closed_at->format('Y-m');
                     if (isset($monthTranslator[$key])) {
-                        if ($training->status == -1) {
+                        if ($training->status === TrainingStatus::COMPLETED) {
                             $completedRequests[$rating->name][$monthTranslator[$key]]++;
-                        } elseif ($training->status == -2) {
+                        } elseif ($training->status === TrainingStatus::CLOSED_BY_STAFF) {
                             $closedRequests[$rating->name][$monthTranslator[$key]]++;
                         }
                     }

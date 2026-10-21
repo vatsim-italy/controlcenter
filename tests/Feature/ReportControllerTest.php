@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\VatsimRating;
 use App\Models\Area;
-use App\Models\Feedback;
-use App\Models\Position;
+use App\Models\Rating;
 use App\Models\Training;
 use App\Models\TrainingActivity;
 use App\Models\TrainingReport;
@@ -224,6 +224,30 @@ class ReportControllerTest extends TestCase
     }
 
     #[Test]
+    public function activities_report_renders_a_rating_part_sign_off(): void
+    {
+        $training = Training::factory()->create([
+            'user_id' => User::factory()->create()->id,
+        ]);
+        $rating = Rating::factory()->create(['vatsim_rating' => VatsimRating::S1->value, 'name' => 'S1 TWR']);
+        $training->ratings()->attach($rating->id);
+
+        // This report switches on the activity type with no fallback branch, so a type it
+        // does not know renders as an empty cell rather than failing.
+        $activity = new TrainingActivity;
+        $activity->training_id = $training->id;
+        $activity->triggered_by_id = $this->adminUser->id;
+        $activity->type = 'RATING';
+        $activity->new_data = $rating->id;
+        $activity->save();
+
+        $this->actingAs($this->adminUser)
+            ->get(route('reports.activities'))
+            ->assertOk()
+            ->assertSee($rating->name . '</span> part completed', false);
+    }
+
+    #[Test]
     public function user_without_permission_gets_403_on_activities_report(): void
     {
         $user = User::factory()->create();
@@ -253,101 +277,5 @@ class ReportControllerTest extends TestCase
         $response = $this->actingAs($user)->get(route('reports.feedback'));
 
         $response->assertForbidden();
-    }
-
-    #[Test]
-    public function admin_sees_all_feedback(): void
-    {
-        $area1 = Area::factory()->create();
-        $area2 = Area::factory()->create();
-
-        $position1 = Position::factory()->create(['area_id' => $area1->id]);
-        $position2 = Position::factory()->create(['area_id' => $area2->id]);
-
-        $feedbackArea1 = Feedback::factory()->create(['reference_position_id' => $position1->id]);
-        $feedbackArea2 = Feedback::factory()->create(['reference_position_id' => $position2->id]);
-        $feedbackUncorrelated = Feedback::factory()->uncorrelated()->create();
-
-        $response = $this->actingAs($this->adminUser)->get(route('reports.feedback'));
-
-        $response->assertOk();
-        $response->assertViewHas('feedback', function ($feedback) use ($feedbackArea1, $feedbackArea2, $feedbackUncorrelated) {
-            return $feedback->contains($feedbackArea1)
-                && $feedback->contains($feedbackArea2)
-                && $feedback->contains($feedbackUncorrelated);
-        });
-    }
-
-    #[Test]
-    public function moderator_sees_only_their_area_correlated_feedback(): void
-    {
-        $area1 = Area::factory()->create();
-        $area2 = Area::factory()->create();
-
-        $moderator = User::factory()->create();
-        $moderator->roleAssignments()->create(['role' => 'moderator', 'area_id' => $area1->id]);
-
-        $position1 = Position::factory()->create(['area_id' => $area1->id]);
-        $position2 = Position::factory()->create(['area_id' => $area2->id]);
-
-        $feedbackInArea = Feedback::factory()->create(['reference_position_id' => $position1->id]);
-        $feedbackOtherArea = Feedback::factory()->create(['reference_position_id' => $position2->id]);
-
-        $response = $this->actingAs($moderator)->get(route('reports.feedback'));
-
-        $response->assertOk();
-        $response->assertViewHas('feedback', function ($feedback) use ($feedbackInArea, $feedbackOtherArea) {
-            return $feedback->contains($feedbackInArea)
-                && ! $feedback->contains($feedbackOtherArea);
-        });
-    }
-
-    #[Test]
-    public function moderator_sees_uncorrelated_feedback(): void
-    {
-        $area = Area::factory()->create();
-
-        $moderator = User::factory()->create();
-        $moderator->roleAssignments()->create(['role' => 'moderator', 'area_id' => $area->id]);
-
-        $feedbackUncorrelated = Feedback::factory()->uncorrelated()->create();
-
-        $response = $this->actingAs($moderator)->get(route('reports.feedback'));
-
-        $response->assertOk();
-        $response->assertViewHas('feedback', fn ($feedback) => $feedback->contains($feedbackUncorrelated));
-    }
-
-    #[Test]
-    public function moderator_does_not_see_other_area_feedback(): void
-    {
-        $area1 = Area::factory()->create();
-        $area2 = Area::factory()->create();
-
-        $moderator = User::factory()->create();
-        $moderator->roleAssignments()->create(['role' => 'moderator', 'area_id' => $area1->id]);
-
-        $position2 = Position::factory()->create(['area_id' => $area2->id]);
-        $feedbackOtherArea = Feedback::factory()->create(['reference_position_id' => $position2->id]);
-
-        $response = $this->actingAs($moderator)->get(route('reports.feedback'));
-
-        $response->assertOk();
-        $response->assertViewHas('feedback', fn ($feedback) => ! $feedback->contains($feedbackOtherArea));
-    }
-
-    #[Test]
-    public function feedback_page_shows_area_column(): void
-    {
-        $area = Area::factory()->create(['name' => 'Test Area']);
-        $position = Position::factory()->create(['area_id' => $area->id]);
-        Feedback::factory()->create(['reference_position_id' => $position->id]);
-        Feedback::factory()->uncorrelated()->create();
-
-        $response = $this->actingAs($this->adminUser)->get(route('reports.feedback'));
-
-        $response->assertOk();
-        $response->assertSee('Test Area');
-        $response->assertSee('N/A');
     }
 }

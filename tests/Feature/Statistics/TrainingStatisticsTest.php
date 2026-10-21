@@ -3,6 +3,7 @@
 namespace Tests\Feature\Statistics;
 
 use App\Models\Area;
+use App\Models\Evaluation;
 use App\Models\Position;
 use App\Models\Rating;
 use App\Models\Training;
@@ -201,8 +202,18 @@ class TrainingStatisticsTest extends TestCase
     /**
      * Create a training report (session) for the given training.
      */
-    private function createReport(Training $training, bool $draft, Carbon $activityDate): TrainingReport
+    private function createReport(Training $training, bool $draft, Carbon $activityDate): TrainingReport|Evaluation
     {
+        if (! $draft) {
+            return Evaluation::factory()->create([
+                'training_id' => $training->id,
+                'student_id' => $training->user_id,
+                'date' => $activityDate,
+                'created_at' => $activityDate,
+                'updated_at' => $activityDate,
+            ]);
+        }
+
         return TrainingReport::factory()->create([
             'training_id' => $training->id,
             'position' => Position::factory()->create()->callsign,
@@ -233,7 +244,7 @@ class TrainingStatisticsTest extends TestCase
     }
 
     #[Test]
-    public function it_counts_only_non_draft_reports_in_session_volume()
+    public function it_counts_evaluations_and_excludes_legacy_drafts_in_session_volume()
     {
         $rating = Rating::factory()->create(['name' => 'S2', 'vatsim_rating' => 3]);
         $training = $this->createTraining(0, [$rating->id]);

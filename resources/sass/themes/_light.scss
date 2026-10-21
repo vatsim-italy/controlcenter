@@ -8,6 +8,23 @@
     --color-secondary: #484b4c;
     --color-tertiary: #011328;
 
+    // Foreground used for text/icons on top of --color-primary fills
+    --color-on-primary: #fff;
+
+    // Brighter "interactive" primary used by filled buttons. Same as
+    // --color-primary in light; brighter in dark so buttons stay legible
+    // without darkening surfaces.
+    --color-primary-emphasis: #1770a3;
+
+    // Outline buttons brighten their resting text/border one step further so
+    // they read on --bg-body; on hover they fill with
+    // --color-primary-emphasis.
+    --color-primary-outline: #1770a3;
+
+    // Primary used as *foreground text* on surfaces (e.g.
+    // .text-primary-emphasis headings). Same as --color-primary in light.
+    --color-primary-text: #1770a3;
+
     // Status Colors
     --color-info: #17a2b8;
     --color-success: #41826e;
@@ -73,6 +90,20 @@
     // Link Colors
     --link-color: #1a475f;
     --link-hover-color: #011328;
+
+    // Component-specific Colors
+    --bg-lightorange: #fff6e9;
+    --btn-light-bg: #f8f9fc;
+    --btn-light-color: #000;
+
+    // Transient highlight used by `.flash-highlight` to draw attention to a
+    // field the user was just sent to (see utilities/_animation.scss).
+    --flash-highlight-bg: #fff7bd;
+
+    // Table row elevation. Light striping/hover step slightly darker than the
+    // white card with the subtle gray scale (as before), keeping the tint faint.
+    --table-striped-bg: var(--color-gray-100);
+    --table-hover-bg: var(--color-gray-200);
 
     .alert-primary {
         a {

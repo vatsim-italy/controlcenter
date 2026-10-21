@@ -13,9 +13,11 @@ The catalogue of roles, permissions, and configuration knobs that ship with Cont
 | `admin` | `global` | System-wide administrator. Assignable **only** via the `user:makeadmin` CLI command — never through the UI. Bypasses area checks (via the per-policy `before` hook) and holds every permission except those explicitly negated in its matrix entry. |
 | `director` | `both` | Director of an area, or of the whole organisation when assigned globally. Holds every permission except the `system.**` namespace (e.g. `system.health.view`, `system.settings.manage`). Only global admins and global directors may grant or revoke it. |
 | `moderator` | `both` | Area moderator. Manages users, reports, positions, and endorsements within the assigned area, or system-wide if assigned globally. |
+| `training-staff` | `area` | Training staff. Edit access to training-related matters within the assigned area: training and reports (excluding delete and rating management), examinations, and solo endorsements. A training-only subset of `moderator`. |
 | `nav-editor` | `area` | Navigational editor. May edit operationally relevant sector data such as positions within the assigned area. |
 | `mentor` | `area` | Training mentor. Can manage and view training within the assigned area. |
 | `buddy` | `area` | Training buddy. Limited training visibility within the assigned area. |
+| `staff` | `both` | Generic staff member. Can view positions but not edit them. |
 
 !!! note "Removing an admin"
     There is currently no CLI command to revoke the `admin` role; removal requires
@@ -44,9 +46,24 @@ Patterns support dot-wildcards:
 - `**` matches one or more segments — `training.**` covers `training.view` and `training.reports.view`.
 - A leading `!` negates a pattern; deny always wins. This is how `director` gets everything except `system.**`.
 
-A permission granted by no role, or absent from the catalogue, grants nothing — `admin` included. The "administrators can do anything" behaviour remains a per-policy `before` hook, not a property of the matrix.
+A permission granted by no role, or absent from the catalogue, grants nothing — `admin` included. The "administrators can do anything" behaviour is a per-policy `before` hook rather than a matrix rule; see [How a check resolves](../concepts/permissions.md#how-a-check-resolves) for what that means.
 
 ## Customising Roles and Permissions
+
+!!! warning "Edit `config/roles.php` with care"
+    This file controls who can do what across the whole application, and there is no
+    safety net in the UI to catch a mistake. A stray pattern can quietly lock people
+    out of an area, or hand out access you never intended. A few things to keep in mind:
+
+    - A permission that is missing from the `permissions` catalogue grants nothing to
+      anyone, `admin` included. Removing an entry is not the same as leaving it in place.
+    - Deleting a role only stops it granting access. Any rows still pointing at it in
+      `role_user` are left behind and grant nothing, so clean them up too.
+    - Changes do not take effect until you clear the config cache (see below).
+
+    Try changes on a staging instance first, keep the file under version control so you
+    can roll back, and double-check you have not removed your own access before you
+    deploy.
 
 `config/roles.php` is the single source of truth.
 

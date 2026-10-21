@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Facades\DivisionApi;
+use App\Helpers\LogName;
 use App\Helpers\TrainingStatus;
 use App\Helpers\VatsimRating;
 use App\Models\OneTimeLink;
@@ -13,8 +14,9 @@ use App\Models\TrainingExamination;
 use App\Models\User;
 use App\Notifications\MentorExaminationNotification;
 use App\Notifications\TrainingExamNotification;
-use App\Services\DiscordNotifier;
 use App\Services\ActivityLogService;
+use App\Services\DiscordNotifier;
+use App\Services\DivisionApi\DivisionApiError;
 use App\Tasks\Types\RatingUpgrade;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -41,7 +43,7 @@ class TrainingExaminationController extends Controller
     public function create(Request $request, Training $training)
     {
         $this->authorize('create', [TrainingExamination::class, $training]);
-        if ($training->status != TrainingStatus::AWAITING_EXAM->value) {
+        if ($training->status !== TrainingStatus::AWAITING_EXAM) {
             return redirect(null, 400)->to($training->path())->withSuccess('Training examination cannot be created for a training not awaiting exam.');
         }
 
@@ -62,7 +64,7 @@ class TrainingExaminationController extends Controller
         $taskRecipients = collect(User::whereHas('roleAssignments', function ($q) {
             $q->whereIn('role', ['admin', 'moderator']);
         })->get());
-        
+
         $taskPopularAssignees = TaskController::getPopularAssignees($training->area);
 
         $examFields = config('pdf')[$lastRating] ?? [];
@@ -86,11 +88,11 @@ class TrainingExaminationController extends Controller
         $pass = strtolower($data['result']) == 'passed' ? true : false;
 
         // Attempt Division API sync first if the training has VATSIM ratings and it's an S2+ examination
-        if ($request->file('files') && $training->hasVatsimRatings() && $training->getHighestVatsimRating()->vatsim_rating >= VatsimRating::S2->value) {
+        if ($request->file('files') && $training->hasVatsimRatings() && $training->getHighestVatsimRating()->vatsim_rating->isGreaterThanOrEqual(VatsimRating::S2)) {
             foreach ($request->file('files') as $file) {
                 $response = DivisionApi::uploadExamResults($training->user->id, Auth::id(), $pass, $position->callsign, $file->getRealPath());
                 if ($response && $response->failed()) {
-                    return redirect()->back()->withErrors('Please try uploading the examination again. Failed to upload exam results to the Division API: ' . $response->json()['message']);
+                    return redirect()->back()->withErrors('Please try uploading the examination again. Failed to upload exam results to the Division API: ' . DivisionApiError::detail($response));
                 }
             }
         }
@@ -213,7 +215,7 @@ class TrainingExaminationController extends Controller
                 'Deleted by' => auth()->user()->name ?? 'System',
             ]
         );
-        ActivityLogService::danger('TRAINING', 'Deleted training examination ' . $examination->id . ' ― From Training ' . $examination->training->id);
+        ActivityLogService::danger(LogName::Training, 'Deleted training examination ' . $examination->id . ' ― From Training ' . $examination->training->id);
 
         if ($request->wantsJson()) {
             return response()->json(['message' => 'Examination successfully deleted']);

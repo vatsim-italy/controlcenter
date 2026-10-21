@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use anlutro\LaravelSettings\Facade as Setting;
+use App\Http\Requests\StoreFeedbackRequest;
+use App\Http\Requests\UpdateFeedbackRequest;
 use App\Models\Feedback;
+use App\Models\ManagementReport;
 use App\Models\Position;
 use App\Models\User;
 use App\Notifications\FeedbackNotification;
@@ -15,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Mail\Markdown;
 
 class FeedbackController extends Controller
 {
@@ -41,20 +45,14 @@ class FeedbackController extends Controller
      *
      * @return Response
      */
-    public function store(Request $request): RedirectResponse
+    public function store(StoreFeedbackRequest $request): RedirectResponse
     {
 
         if (! Setting::get('feedbackEnabled')) {
             return redirect()->route('dashboard')->withErrors('Feedback is currently disabled.');
         }
 
-        $data = $request->validate([
-            'position' => 'nullable|exists:positions,callsign',
-            'controller' => 'nullable|integer|exists:users,id',
-            'feedback' => 'required',
-            'visibilityToggle' => 'nullable',
-            'emailToggle' => 'nullable',
-        ]);
+        $data = $request->validated();
 
         $position = isset($data['position']) ? Position::where('callsign', $data['position'])->get()->first() : null;
         $controller = isset($data['controller']) ? User::find($data['controller']) : null;
@@ -110,7 +108,7 @@ class FeedbackController extends Controller
             return redirect()->route('dashboard')->withErrors('Feedback is currently disabled.');
         }
 
-        $this->authorize('viewFeedback', \App\Models\ManagementReport::class);
+        $this->authorize('viewFeedback', ManagementReport::class);
 
         $data = $request->validate([
             'feedback' => 'required|exists:feedback,id',
@@ -123,7 +121,9 @@ class FeedbackController extends Controller
             return redirect()->back()->withErrors('Feedback not found.');
         }
 
-        if( $feedback->reply_sent ) {
+        $this->authorize('view', $feedback);
+
+        if ($feedback->reply_sent) {
             return redirect()->back()->withErrors('Reply has already been sent for this entry.');
         }
 
@@ -140,14 +140,16 @@ class FeedbackController extends Controller
     /**
      * Return rendered positive feedback HTML fragment for modal preview.
      */
-    public function previewFragment(\App\Models\Feedback $feedback): JsonResponse
+    public function previewFragment(Feedback $feedback): JsonResponse
     {
-        $this->authorize('viewFeedback', \App\Models\ManagementReport::class);
+        $this->authorize('viewFeedback', ManagementReport::class);
+
+        $this->authorize('view', $feedback);
 
         $recipient = $feedback->submitter;
         $sender = auth()->user();
 
-        $html = app(\Illuminate\Mail\Markdown::class)->render(
+        $html = app(Markdown::class)->render(
             'mail.positive_feedback',
             [
                 'firstName' => $recipient->first_name,
@@ -156,5 +158,28 @@ class FeedbackController extends Controller
         )->toHtml();
 
         return response()->json(['html' => $html]);
+    }
+
+    /**
+     * Update the reference controller/position/area of an existing feedback
+     * entry. Every reference is replaced wholesale, so an omitted or empty
+     * field clears its column.
+     * Validation and authorization are enforced by UpdateFeedbackRequest, the
+     * latter against the entry as it stands before the update.
+     */
+    public function update(UpdateFeedbackRequest $request, Feedback $feedback): RedirectResponse
+    {
+        $data = $request->validated();
+
+        $position = ! empty($data['position']) ? Position::where('callsign', $data['position'])->first() : null;
+        $controller = ! empty($data['controller']) ? User::find($data['controller']) : null;
+
+        $feedback->update([
+            'reference_user_id' => $controller?->id,
+            'reference_position_id' => $position?->id,
+            'area_id' => ! empty($data['area']) ? (int) $data['area'] : null,
+        ]);
+
+        return redirect()->route('reports.feedback')->with('success', 'Feedback updated successfully!');
     }
 }

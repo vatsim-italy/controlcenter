@@ -63,9 +63,16 @@ class FetchBookings extends Command
             // Resolve position by callsign if your positions table uses callsign
             $position = Position::where('callsign', $data['callsign'])->first();
             $user = User::where('id', $userId)->first();
-            if (! $user) {
-                $this->warn("Could not find position for callsign: {$data['callsign']} (VATSIM ID: {$userId})");
+
+            // Bookings require both a known member and a known position
+            if (! $user || ! $position) {
+                $missing = ! $user ? "member {$userId}" : "position {$data['callsign']}";
+                $this->warn("Skipping VATSIM booking {$vatsimId}: unknown {$missing}.");
+                $skipped++;
+
+                continue;
             }
+
             $isEvent = $data['type'] === 'event';
             $isTraining = $data['type'] === 'training';
             $isExam = $data['type'] === 'exam';
@@ -74,7 +81,7 @@ class FetchBookings extends Command
                 'source' => 'API',
                 'vatsim_booking' => $vatsimId,
                 'callsign' => $data['callsign'],
-                'position_id' => $position?->id,
+                'position_id' => $position->id,
                 'user_id' => $data['cid'],
                 'time_start' => $data['start'],
                 'time_end' => $data['end'],
@@ -87,7 +94,7 @@ class FetchBookings extends Command
             $imported++;
         }
 
-        $this->info("Done. Imported: {$imported}, Skipped (already exist): {$skipped}.");
+        $this->info("Done. Imported: {$imported}, Skipped: {$skipped}.");
 
         return self::SUCCESS;
     }

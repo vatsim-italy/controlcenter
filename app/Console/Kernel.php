@@ -15,7 +15,7 @@ class Kernel extends ConsoleKernel
      */
     protected $commands = [
         Commands\CleanEndorsements::class,
-        Commands\UpdateMemberDetails::class
+        Commands\UpdateMemberDetails::class,
     ];
 
     /**
@@ -91,9 +91,6 @@ class Kernel extends ConsoleKernel
             $schedule->command('send:telemetry')
                 ->daily();
         }
-
-        $schedule->command('sync:compute-eligibility')
-                    ->daily();
 
         // Check if updates are available
         $schedule->command('check:update')

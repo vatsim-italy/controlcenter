@@ -245,7 +245,7 @@ class EndorsementController extends Controller
                 [
                     'Position' => $data['position'],
                     'Expires' => $expireDate?->format('d/m/Y') ?? 'N/A',
-                    'Training' => $user->getActiveTraining()?->id ?? 'N/A',
+                    'Training' => $training->id,
                 ]
             );
 
